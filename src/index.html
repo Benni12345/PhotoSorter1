@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhotoSorter</title>
+    <link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+    <!-- Start Screen -->
+    <div id="startScreen" class="screen active">
+        <div class="container">
+            <h1>PhotoSorter</h1>
+            <p class="subtitle">Organize your photos with keyboard shortcuts</p>
+            
+            <div class="setup-section">
+                <h2>1. Select Photo Folder</h2>
+                <button id="selectFolderBtn" class="btn btn-primary">Choose Folder</button>
+                <p id="selectedFolder" class="folder-path"></p>
+            </div>
+            
+            <div class="setup-section">
+                <h2>2. Configure Destination Folders</h2>
+                <div class="folder-config">
+                    <div class="add-folder">
+                        <button id="selectDestinationBtn" class="btn btn-secondary">Select Destination Folder</button>
+                        <input type="text" id="keyInput" placeholder="Key (e.g., 'F', '1', 'V')" maxlength="1">
+                        <button id="addFolderBtn" class="btn btn-secondary">Add Folder</button>
+                    </div>
+                    <p id="selectedDestination" class="folder-path"></p>
+                    
+                    <div id="foldersList" class="folders-list"></div>
+                </div>
+            </div>
+            
+            <div class="setup-section">
+                <button id="startSortingBtn" class="btn btn-success" disabled>Start Sorting</button>
+                <p class="help-text">Select your source folder and add at least one destination folder with a keyboard shortcut to start</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Sorting Screen -->
+    <div id="sortingScreen" class="screen">
+        <div class="sorting-container">
+            <div class="image-display">
+                <div class="progress-bar">
+                    <div class="progress-fill"></div>
+                    <span class="progress-text">0 / 0</span>
+                </div>
+                
+                <div class="image-container">
+                    <img id="currentImage" src="" alt="Current photo" style="display: none;">
+                    <video id="currentVideo" controls style="display: none;">
+                        Your browser does not support the video tag.
+                    </video>
+                    <div class="image-info">
+                        <span id="imageName"></span>
+                        <span id="imageIndex"></span>
+                        <span id="mediaType"></span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="controls">
+                <h3>Press a key to sort this file:</h3>
+                <div id="keyButtons" class="key-buttons"></div>
+                
+                <div class="action-buttons">
+                    <button id="skipBtn" class="btn btn-secondary">Skip File (Space)</button>
+                    <button id="backBtn" class="btn btn-secondary">Back to Setup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Completion Screen -->
+    <div id="completionScreen" class="screen">
+        <div class="container">
+            <h1>🎉 Sorting Complete!</h1>
+            <p class="subtitle">All photos have been organized</p>
+            
+            <div class="completion-stats">
+                <div id="sortingStats"></div>
+            </div>
+            
+            <div class="completion-actions">
+                <button id="newSessionBtn" class="btn btn-primary">Sort More Photos</button>
+                <button id="exitBtn" class="btn btn-secondary">Exit</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
