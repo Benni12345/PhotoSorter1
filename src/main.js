@@ -76,11 +76,15 @@ ipcMain.handle('get-images', async (event, folderPath) => {
     const mediaFiles = files.filter(file => {
       const ext = path.extname(file).toLowerCase();
       return mediaExtensions.includes(ext);
-    }).map(file => ({
-      name: file,
-      path: path.join(folderPath, file),
-      type: this.getMediaType(path.extname(file).toLowerCase())
-    }));
+    }).map(file => {
+      const extension = path.extname(file).toLowerCase();
+      return {
+        name: file,
+        path: path.join(folderPath, file),
+        type: getMediaType(extension),
+        isUnsupported: ['.heic', '.heif', '.raw', '.cr2', '.nef', '.arw', '.dng', '.orf', '.rw2', '.pef', '.srw', '.raf', '.3fr', '.fff', '.dcr', '.kdc', '.srf', '.mrw', '.nrw', '.x3f', '.erf', '.mef', '.mos', '.crw', '.psd', '.xcf'].includes(extension)
+      };
+    });
     
     return mediaFiles;
   } catch (error) {

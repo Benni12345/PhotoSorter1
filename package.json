@@ -30,5 +30,8 @@
     "electron-builder": "^24.6.4"
   },
   "author": "Your Name",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "heic-convert": "^2.1.0"
+  }
 }

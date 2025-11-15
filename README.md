@@ -73,14 +73,25 @@ The app creates new folders in the same parent directory as your source folder:
 └── Sorted_Work/       (photos moved here when pressing assigned key)
 ```
 
-## Supported Image Formats
+## Supported Media Formats
 
+### Image Formats
 - JPEG (.jpg, .jpeg)
 - PNG (.png)
 - GIF (.gif)
 - BMP (.bmp)
 - WebP (.webp)
-- TIFF (.tiff)
+- TIFF (.tiff, .tif)
+- HEIC/HEIF (.heic, .heif) - Apple's modern format
+- RAW formats (.raw, .cr2, .nef, .arw, .dng, .orf, .rw2, .pef, .srw, .raf, .3fr, .fff, .dcr, .kdc, .srf, .mrw, .nrw, .x3f, .erf, .mef, .mos, .crw)
+- Other formats (.psd, .xcf, .svg, .ico, .icns)
+
+### Video Formats
+- MP4 (.mp4)
+- MOV (.mov) - Apple QuickTime
+- AVI (.avi)
+- MKV (.mkv)
+- Other formats (.flv, .wmv, .m4v, .3gp, .webm, .ogv, .mts, .m2ts, .ts, .vob, .asf, .rm, .rmvb, .divx, .xvid, .f4v, .swf, .mpg, .mpeg, .m1v, .m2v, .mpe, .mpv, .mp2, .m4p, .m4b)
 
 ## Tips for Efficient Sorting
 
