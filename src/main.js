@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs').promises;
+const convert = require('heic-convert');
 
 let mainWindow;
 
@@ -105,6 +106,36 @@ function getMediaType(extension) {
   return videoExtensions.includes(extension.toLowerCase()) ? 'video' : 'image';
 }
 
+// Function to convert HEIC to PNG and move original to subfolder
+async function convertHeicToPng(heicPath, originalFolder) {
+  try {
+    const inputBuffer = await fs.readFile(heicPath);
+    const outputBuffer = await convert({
+      buffer: inputBuffer,
+      format: 'PNG',
+      quality: 1 // Maximum quality
+    });
+    
+    // Create the PNG file path (same directory, same name, .png extension)
+    const pngPath = heicPath.replace(/\.heic$/i, '.png');
+    
+    // Write the converted PNG file
+    await fs.writeFile(pngPath, outputBuffer);
+    
+    // Move the original HEIC file to the "Original_HEIC_Files" subfolder
+    const heicFilename = path.basename(heicPath);
+    const newHeicPath = path.join(originalFolder, heicFilename);
+    await fs.rename(heicPath, newHeicPath);
+    
+    console.log(`Converted HEIC to PNG: ${heicPath} -> ${pngPath}`);
+    console.log(`Moved original HEIC to: ${newHeicPath}`);
+    return { pngPath, movedHeicPath: newHeicPath };
+  } catch (error) {
+    console.error(`Error converting HEIC file ${heicPath}:`, error);
+    return null;
+  }
+}
+
 ipcMain.handle('move-photo', async (event, sourcePath, destinationFolder) => {
   try {
     // Create destination folder if it doesn't exist
@@ -129,5 +160,67 @@ ipcMain.handle('create-folder', async (event, folderPath) => {
   } catch (error) {
     console.error('Error creating folder:', error);
     return false;
+  }
+});
+
+ipcMain.handle('convert-heic-files', async (event, folderPath) => {
+  try {
+    const files = await fs.readdir(folderPath);
+    const heicFiles = files.filter(file => {
+      const ext = path.extname(file).toLowerCase();
+      return ext === '.heic' || ext === '.heif';
+    });
+    
+    if (heicFiles.length === 0) {
+      return {
+        totalFiles: 0,
+        convertedCount: 0,
+        results: []
+      };
+    }
+    
+    // Create the "Original_HEIC_Files" subfolder
+    const originalFolder = path.join(folderPath, 'Original_HEIC_Files');
+    await fs.mkdir(originalFolder, { recursive: true });
+    
+    const conversionResults = [];
+    let convertedCount = 0;
+    
+    for (const heicFile of heicFiles) {
+      const heicPath = path.join(folderPath, heicFile);
+      const result = await convertHeicToPng(heicPath, originalFolder);
+      
+      if (result) {
+        conversionResults.push({
+          original: heicPath,
+          converted: result.pngPath,
+          movedTo: result.movedHeicPath,
+          success: true
+        });
+        convertedCount++;
+      } else {
+        conversionResults.push({
+          original: heicPath,
+          converted: null,
+          movedTo: null,
+          success: false
+        });
+      }
+    }
+    
+    return {
+      totalFiles: heicFiles.length,
+      convertedCount: convertedCount,
+      originalFolder: originalFolder,
+      results: conversionResults
+    };
+  } catch (error) {
+    console.error('Error converting HEIC files:', error);
+    return {
+      totalFiles: 0,
+      convertedCount: 0,
+      results: [],
+      error: error.message
+    };
   }
 });

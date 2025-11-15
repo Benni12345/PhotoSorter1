@@ -17,6 +17,12 @@
                 <h2>1. Select Photo Folder</h2>
                 <button id="selectFolderBtn" class="btn btn-primary">Choose Folder</button>
                 <p id="selectedFolder" class="folder-path"></p>
+                
+                <div id="conversionSection" class="conversion-section" style="display: none;">
+                    <button id="convertHeicBtn" class="btn btn-secondary">Convert HEIC to PNG & Move Originals</button>
+                    <p class="conversion-info">This will convert HEIC files to PNG and move the original HEIC files to a subfolder so you only see PNG files during sorting.</p>
+                    <p id="conversionStatus" class="conversion-status"></p>
+                </div>
             </div>
             
             <div class="setup-section">
@@ -54,6 +60,13 @@
                     <video id="currentVideo" controls style="display: none;">
                         Your browser does not support the video tag.
                     </video>
+                    <div id="unsupportedPreview" class="unsupported-preview" style="display: none;">
+                        <div class="unsupported-icon">📷</div>
+                        <div class="unsupported-text">
+                            <p>Preview not available</p>
+                            <p class="format-info">This file format cannot be previewed in the browser</p>
+                        </div>
+                    </div>
                     <div class="image-info">
                         <span id="imageName"></span>
                         <span id="imageIndex"></span>

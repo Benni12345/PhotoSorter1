@@ -19,6 +19,9 @@ class PhotoSorter {
         
         this.selectFolderBtn = document.getElementById('selectFolderBtn');
         this.selectedFolderDisplay = document.getElementById('selectedFolder');
+        this.conversionSection = document.getElementById('conversionSection');
+        this.convertHeicBtn = document.getElementById('convertHeicBtn');
+        this.conversionStatus = document.getElementById('conversionStatus');
         this.selectDestinationBtn = document.getElementById('selectDestinationBtn');
         this.selectedDestinationDisplay = document.getElementById('selectedDestination');
         this.keyInput = document.getElementById('keyInput');
@@ -29,6 +32,7 @@ class PhotoSorter {
         // Sorting screen elements
         this.currentImage = document.getElementById('currentImage');
         this.currentVideo = document.getElementById('currentVideo');
+        this.unsupportedPreview = document.getElementById('unsupportedPreview');
         this.imageName = document.getElementById('imageName');
         this.imageIndex = document.getElementById('imageIndex');
         this.mediaType = document.getElementById('mediaType');
@@ -47,6 +51,7 @@ class PhotoSorter {
     bindEvents() {
         // Start screen events
         this.selectFolderBtn.addEventListener('click', () => this.selectFolder());
+        this.convertHeicBtn.addEventListener('click', () => this.convertHeicFiles());
         this.selectDestinationBtn.addEventListener('click', () => this.selectDestinationFolder());
         this.addFolderBtn.addEventListener('click', () => this.addDestinationFolder());
         this.startSortingBtn.addEventListener('click', () => this.startSorting());
@@ -82,6 +87,8 @@ class PhotoSorter {
             if (folderPath) {
                 this.selectedFolder = folderPath;
                 this.selectedFolderDisplay.textContent = folderPath;
+                this.conversionSection.style.display = 'block';
+                this.conversionStatus.textContent = '';
                 this.validateForm();
             }
         } catch (error) {
@@ -90,6 +97,49 @@ class PhotoSorter {
         }
     }
     
+    async convertHeicFiles() {
+        if (!this.selectedFolder) {
+            alert('Please select a folder first.');
+            return;
+        }
+        
+        // Disable button and show processing status
+        this.convertHeicBtn.disabled = true;
+        this.conversionStatus.textContent = 'Converting HEIC files to PNG...';
+        this.conversionStatus.className = 'conversion-status processing';
+        
+        try {
+            const result = await window.electronAPI.convertHeicFiles(this.selectedFolder);
+            
+            if (result.error) {
+                this.conversionStatus.textContent = `Error: ${result.error}`;
+                this.conversionStatus.className = 'conversion-status error';
+            } else if (result.totalFiles === 0) {
+                this.conversionStatus.textContent = 'No HEIC files found in this folder.';
+                this.conversionStatus.className = 'conversion-status';
+            } else {
+                let message = `Converted ${result.convertedCount} of ${result.totalFiles} HEIC files to PNG.`;
+                if (result.convertedCount > 0) {
+                    message += ` Original HEIC files moved to "Original_HEIC_Files" folder.`;
+                }
+                this.conversionStatus.textContent = message;
+                this.conversionStatus.className = 'conversion-status success';
+                
+                if (result.convertedCount < result.totalFiles) {
+                    const failedCount = result.totalFiles - result.convertedCount;
+                    this.conversionStatus.textContent += ` ${failedCount} files failed to convert.`;
+                }
+            }
+        } catch (error) {
+            console.error('Error converting HEIC files:', error);
+            this.conversionStatus.textContent = 'Error converting HEIC files. Please try again.';
+            this.conversionStatus.className = 'conversion-status error';
+        } finally {
+            // Re-enable button
+            this.convertHeicBtn.disabled = false;
+        }
+    }
+
     async selectDestinationFolder() {
         try {
             const folderPath = await window.electronAPI.selectFolder();
@@ -257,11 +307,18 @@ class PhotoSorter {
         const currentMedia = this.images[this.currentImageIndex];
         const mediaType = this.getMediaType(currentMedia.name);
         
-        // Hide both elements first
+        // Hide all display elements first
         this.currentImage.style.display = 'none';
         this.currentVideo.style.display = 'none';
+        this.unsupportedPreview.style.display = 'none';
         
-        if (mediaType === 'video') {
+        // Check if this is an unsupported format
+        if (currentMedia.isUnsupported) {
+            // Display unsupported format placeholder
+            this.unsupportedPreview.style.display = 'flex';
+            const extension = currentMedia.name.split('.').pop().toUpperCase();
+            this.unsupportedPreview.querySelector('.unsupported-text p').textContent = `${extension} file preview not available`;
+        } else if (mediaType === 'video') {
             // Display video
             this.currentVideo.src = `file://${currentMedia.path}`;
             this.currentVideo.style.display = 'block';
@@ -270,6 +327,14 @@ class PhotoSorter {
             // Display image
             this.currentImage.src = `file://${currentMedia.path}`;
             this.currentImage.style.display = 'block';
+            
+            // Add error handler for images that fail to load
+            this.currentImage.onerror = () => {
+                this.currentImage.style.display = 'none';
+                this.unsupportedPreview.style.display = 'flex';
+                const extension = currentMedia.name.split('.').pop().toUpperCase();
+                this.unsupportedPreview.querySelector('.unsupported-text p').textContent = `${extension} file preview failed`;
+            };
         }
         
         // Update info
@@ -402,6 +467,8 @@ class PhotoSorter {
         
         // Reset UI
         this.selectedFolderDisplay.textContent = '';
+        this.conversionSection.style.display = 'none';
+        this.conversionStatus.textContent = '';
         this.selectedDestinationDisplay.textContent = '';
         this.keyInput.value = '';
         this.renderDestinationFolders();
