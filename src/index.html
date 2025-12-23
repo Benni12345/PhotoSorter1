@@ -13,6 +13,19 @@
             <h1>PhotoSorter</h1>
             <p class="subtitle">Organize your photos with keyboard shortcuts</p>
             
+            <!-- Preset Section -->
+            <div class="preset-section">
+                <h2>Presets</h2>
+                <div class="preset-controls">
+                    <select id="presetSelect">
+                        <option value="">Select a preset...</option>
+                    </select>
+                    <button id="loadPresetBtn" class="btn btn-secondary" disabled>Load Preset</button>
+                    <button id="savePresetBtn" class="btn btn-secondary" disabled>Save Preset</button>
+                    <button id="deletePresetBtn" class="btn btn-secondary" disabled>Delete</button>
+                </div>
+            </div>
+            
             <div class="setup-section">
                 <h2>1. Select Photo Folder</h2>
                 <button id="selectFolderBtn" class="btn btn-primary">Choose Folder</button>
@@ -80,9 +93,10 @@
                 <div id="keyButtons" class="key-buttons"></div>
                 
                 <div class="action-buttons">
-                    <button id="skipBtn" class="btn btn-secondary">Skip File (Space)</button>
+                    <button id="undoBtn" class="btn btn-warning" disabled>Undo (Ctrl+Z)</button>
+                    <button id="skipBtn" class="btn btn-secondary">Skip File (Enter)</button>
                     <button id="backBtn" class="btn btn-secondary">Back to Setup</button>
-                </div>
+</div>
             </div>
         </div>
     </div>
@@ -100,6 +114,19 @@
             <div class="completion-actions">
                 <button id="newSessionBtn" class="btn btn-primary">Sort More Photos</button>
                 <button id="exitBtn" class="btn btn-secondary">Exit</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Modal for Preset Name Input -->
+    <div id="presetModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <h3>Save Preset</h3>
+            <p>Enter a name for this preset:</p>
+            <input type="text" id="presetNameInput" placeholder="Preset name...">
+            <div class="modal-buttons">
+                <button id="savePresetOkBtn" class="btn btn-primary">Save</button>
+                <button id="savePresetCancelBtn" class="btn btn-secondary">Cancel</button>
             </div>
         </div>
     </div>

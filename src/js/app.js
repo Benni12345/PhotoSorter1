@@ -6,9 +6,11 @@ class PhotoSorter {
         this.images = [];
         this.currentImageIndex = 0;
         this.sortingStats = {};
+        this.undoStack = []; // Track actions for undo
         
         this.initializeElements();
         this.bindEvents();
+        this.loadPresetsFromStorage();
     }
     
     initializeElements() {
@@ -16,6 +18,12 @@ class PhotoSorter {
         this.startScreen = document.getElementById('startScreen');
         this.sortingScreen = document.getElementById('sortingScreen');
         this.completionScreen = document.getElementById('completionScreen');
+        
+        // Preset elements
+        this.presetSelect = document.getElementById('presetSelect');
+        this.loadPresetBtn = document.getElementById('loadPresetBtn');
+        this.savePresetBtn = document.getElementById('savePresetBtn');
+        this.deletePresetBtn = document.getElementById('deletePresetBtn');
         
         this.selectFolderBtn = document.getElementById('selectFolderBtn');
         this.selectedFolderDisplay = document.getElementById('selectedFolder');
@@ -37,6 +45,7 @@ class PhotoSorter {
         this.imageIndex = document.getElementById('imageIndex');
         this.mediaType = document.getElementById('mediaType');
         this.keyButtons = document.getElementById('keyButtons');
+        this.undoBtn = document.getElementById('undoBtn');
         this.skipBtn = document.getElementById('skipBtn');
         this.backBtn = document.getElementById('backBtn');
         this.progressFill = document.querySelector('.progress-fill');
@@ -46,9 +55,21 @@ class PhotoSorter {
         this.sortingStats = document.getElementById('sortingStats');
         this.newSessionBtn = document.getElementById('newSessionBtn');
         this.exitBtn = document.getElementById('exitBtn');
+        
+        // Modal elements
+        this.presetModal = document.getElementById('presetModal');
+        this.presetNameInput = document.getElementById('presetNameInput');
+        this.savePresetOkBtn = document.getElementById('savePresetOkBtn');
+        this.savePresetCancelBtn = document.getElementById('savePresetCancelBtn');
     }
     
     bindEvents() {
+        // Preset events
+        this.presetSelect.addEventListener('change', () => this.onPresetSelectionChange());
+        this.loadPresetBtn.addEventListener('click', () => this.loadSelectedPreset());
+        this.savePresetBtn.addEventListener('click', () => this.showSavePresetDialog());
+        this.deletePresetBtn.addEventListener('click', () => this.deleteSelectedPreset());
+        
         // Start screen events
         this.selectFolderBtn.addEventListener('click', () => this.selectFolder());
         this.convertHeicBtn.addEventListener('click', () => this.convertHeicFiles());
@@ -57,12 +78,24 @@ class PhotoSorter {
         this.startSortingBtn.addEventListener('click', () => this.startSorting());
         
         // Sorting screen events
+        this.undoBtn.addEventListener('click', () => this.undoLastAction());
         this.skipBtn.addEventListener('click', () => this.skipCurrentImage());
         this.backBtn.addEventListener('click', () => this.backToSetup());
         
         // Completion screen events
         this.newSessionBtn.addEventListener('click', () => this.startNewSession());
         this.exitBtn.addEventListener('click', () => this.exitApp());
+        
+        // Modal events
+        this.savePresetOkBtn.addEventListener('click', () => this.handleSavePresetOk());
+        this.savePresetCancelBtn.addEventListener('click', () => this.handleSavePresetCancel());
+        
+        // Close modal on ESC key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && this.presetModal.style.display === 'flex') {
+                this.handleSavePresetCancel();
+            }
+        });
         
         // Keyboard events
         document.addEventListener('keydown', (e) => this.handleKeyPress(e));
@@ -78,6 +111,13 @@ class PhotoSorter {
             // Convert to lowercase and validate
             e.target.value = e.target.value.toLowerCase();
             this.validateForm();
+        });
+        
+        // Modal input events
+        this.presetNameInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                this.handleSavePresetOk();
+            }
         });
     }
     
@@ -238,6 +278,10 @@ class PhotoSorter {
         
         // Enable/disable add button based on whether we have both destination folder and key
         this.addFolderBtn.disabled = !(this.selectedDestinationFolder && this.keyInput.value.trim());
+        
+        // Enable/disable save preset button based on configuration
+        const canSavePreset = hasFolder && hasDestinations;
+        this.savePresetBtn.disabled = !canSavePreset;
     }
     
     async startSorting() {
@@ -263,6 +307,7 @@ class PhotoSorter {
             // Initialize sorting
             this.currentImageIndex = 0;
             this.sortingStats = {};
+            this.undoStack = []; // Reset undo stack
             this.destinationFolders.forEach(folder => {
                 this.sortingStats[folder.name] = 0;
             });
@@ -271,6 +316,7 @@ class PhotoSorter {
             // Switch to sorting screen
             this.showScreen('sorting');
             this.renderSortingScreen();
+            this.updateUndoButton(); // Initialize undo button state
             this.displayCurrentImage();
             
         } catch (error) {
@@ -306,6 +352,9 @@ class PhotoSorter {
 
         const currentMedia = this.images[this.currentImageIndex];
         const mediaType = this.getMediaType(currentMedia.name);
+        
+        // Stop and reset any currently playing video
+        this.stopCurrentVideo();
         
         // Hide all display elements first
         this.currentImage.style.display = 'none';
@@ -367,7 +416,23 @@ class PhotoSorter {
             const success = await window.electronAPI.movePhoto(currentMedia.path, destinationFolder.path);
             
             if (success) {
+                // Track this action for undo
+                const undoAction = {
+                    type: 'sort',
+                    media: currentMedia,
+                    destinationFolder: destinationFolder,
+                    fromIndex: this.currentImageIndex,
+                    timestamp: Date.now()
+                };
+                this.undoStack.push(undoAction);
+                
+                // Keep only the last 10 actions to prevent memory issues
+                if (this.undoStack.length > 10) {
+                    this.undoStack.shift();
+                }
+                
                 this.sortingStats[destinationFolder.name]++;
+                this.updateUndoButton();
                 this.nextImage();
             } else {
                 alert('Error moving file. Please try again.');
@@ -379,16 +444,124 @@ class PhotoSorter {
     }
     
     skipCurrentImage() {
+        // Track skip action for undo
+        const currentMedia = this.images[this.currentImageIndex];
+        const undoAction = {
+            type: 'skip',
+            media: currentMedia,
+            fromIndex: this.currentImageIndex,
+            timestamp: Date.now()
+        };
+        this.undoStack.push(undoAction);
+        
+        // Keep only the last 10 actions
+        if (this.undoStack.length > 10) {
+            this.undoStack.shift();
+        }
+        
         this.sortingStats.skipped++;
+        this.updateUndoButton();
         this.nextImage();
     }
     
+    stopCurrentVideo() {
+        // Pause and reset the video if it's currently playing
+        if (this.currentVideo && !this.currentVideo.paused) {
+            this.currentVideo.pause();
+        }
+        // Reset video to beginning
+        if (this.currentVideo) {
+            this.currentVideo.currentTime = 0;
+            this.currentVideo.src = ''; // Clear the source to fully stop it
+        }
+    }
+    
+    toggleVideoPlayback() {
+        // Only toggle playback if a video is currently displayed
+        if (this.currentVideo && this.currentVideo.style.display === 'block' && this.currentVideo.src) {
+            if (this.currentVideo.paused) {
+                this.currentVideo.play().catch(error => {
+                    console.error('Error playing video:', error);
+                });
+            } else {
+                this.currentVideo.pause();
+            }
+        }
+    }
+
     nextImage() {
         this.currentImageIndex++;
         this.displayCurrentImage();
     }
     
+    updateUndoButton() {
+        this.undoBtn.disabled = this.undoStack.length === 0;
+    }
+    
+    async undoLastAction() {
+        if (this.undoStack.length === 0) {
+            return;
+        }
+        
+        const lastAction = this.undoStack.pop();
+        
+        if (lastAction.type === 'sort') {
+            try {
+                // Move the file back to the original location
+                const fileName = lastAction.media.name;
+                const currentPath = `${lastAction.destinationFolder.path}/${fileName}`;
+                const originalPath = lastAction.media.path;
+                
+                const success = await window.electronAPI.movePhoto(currentPath, originalPath.substring(0, originalPath.lastIndexOf('/')));
+                
+                if (success) {
+                    // Update statistics
+                    this.sortingStats[lastAction.destinationFolder.name]--;
+                    
+                    // Go back to the previous image
+                    this.currentImageIndex = lastAction.fromIndex;
+                    this.displayCurrentImage();
+                    
+                    this.updateUndoButton();
+                    
+                    // Show feedback
+                    this.showUndoFeedback();
+                } else {
+                    alert('Error undoing action. The file may have been moved or deleted.');
+                    // Re-add the action to the stack since it failed
+                    this.undoStack.push(lastAction);
+                }
+            } catch (error) {
+                console.error('Error undoing action:', error);
+                alert('Error undoing action. Please try again.');
+                // Re-add the action to the stack since it failed
+                this.undoStack.push(lastAction);
+            }
+        } else if (lastAction.type === 'skip') {
+            // Undo skip action - just go back to the previous image
+            this.sortingStats.skipped--;
+            this.currentImageIndex = lastAction.fromIndex;
+            this.displayCurrentImage();
+            this.showUndoFeedback();
+        }
+        
+        this.updateUndoButton();
+    }
+    
+    showUndoFeedback() {
+        // Temporarily change the undo button text to show feedback
+        const originalText = this.undoBtn.textContent;
+        this.undoBtn.textContent = 'Undone!';
+        this.undoBtn.style.background = '#28a745';
+        
+        setTimeout(() => {
+            this.undoBtn.textContent = originalText;
+            this.undoBtn.style.background = '';
+        }, 1000);
+    }
+    
     completeSorting() {
+        this.stopCurrentVideo();
         this.renderCompletionStats();
         this.showScreen('completion');
     }
@@ -427,10 +600,24 @@ class PhotoSorter {
         
         const key = event.key.toLowerCase();
         
-        // Handle space for skip
-        if (key === ' ') {
+        // Handle Ctrl+Z for undo
+        if ((event.ctrlKey || event.metaKey) && key === 'z') {
+            event.preventDefault();
+            this.undoLastAction();
+            return;
+        }
+        
+        // Handle enter for skip
+        if (key === 'enter') {
             event.preventDefault();
             this.skipCurrentImage();
+            return;
+        }
+        
+        // Handle space for video play/pause
+        if (key === ' ') {
+            event.preventDefault();
+            this.toggleVideoPlayback();
             return;
         }
         
@@ -451,6 +638,7 @@ class PhotoSorter {
     }
     
     backToSetup() {
+        this.stopCurrentVideo();
         this.showScreen('start');
         this.currentImageIndex = 0;
         this.images = [];
@@ -466,6 +654,8 @@ class PhotoSorter {
         this.sortingStats = {};
         
         // Reset UI
+        this.presetSelect.value = '';
+        this.onPresetSelectionChange();
         this.selectedFolderDisplay.textContent = '';
         this.conversionSection.style.display = 'none';
         this.conversionStatus.textContent = '';
@@ -498,6 +688,148 @@ class PhotoSorter {
             case 'completion':
                 this.completionScreen.classList.add('active');
                 break;
+        }
+    }
+    
+    // Preset Management Methods
+    async loadPresetsFromStorage() {
+        try {
+            const presets = await window.electronAPI.loadPresets();
+            this.populatePresetSelect(presets);
+        } catch (error) {
+            console.error('Error loading presets:', error);
+        }
+    }
+    
+    populatePresetSelect(presets) {
+        // Clear existing options except the first one
+        this.presetSelect.innerHTML = '<option value="">Select a preset...</option>';
+        
+        // Add preset options
+        Object.keys(presets).forEach(presetName => {
+            const option = document.createElement('option');
+            option.value = presetName;
+            option.textContent = presetName;
+            this.presetSelect.appendChild(option);
+        });
+    }
+    
+    onPresetSelectionChange() {
+        const hasSelection = this.presetSelect.value !== '';
+        this.loadPresetBtn.disabled = !hasSelection;
+        this.deletePresetBtn.disabled = !hasSelection;
+        
+        // Enable save button if we have any configuration
+        const hasConfig = this.selectedFolder && this.destinationFolders.length > 0;
+        this.savePresetBtn.disabled = !hasConfig;
+    }
+    
+    async loadSelectedPreset() {
+        const presetName = this.presetSelect.value;
+        if (!presetName) return;
+        
+        try {
+            const presets = await window.electronAPI.loadPresets();
+            const preset = presets[presetName];
+            
+            if (preset) {
+                // Load source folder
+                this.selectedFolder = preset.selectedFolder;
+                this.selectedFolderDisplay.textContent = preset.selectedFolder;
+                
+                // Show conversion section if folder is selected
+                if (this.selectedFolder) {
+                    this.conversionSection.style.display = 'block';
+                    this.conversionStatus.textContent = '';
+                }
+                
+                // Load destination folders
+                this.destinationFolders = [...preset.destinationFolders];
+                this.renderDestinationFolders();
+                
+                // Update validation
+                this.validateForm();
+                
+                alert(`Preset "${presetName}" loaded successfully!`);
+            }
+        } catch (error) {
+            console.error('Error loading preset:', error);
+            alert('Error loading preset. Please try again.');
+        }
+    }
+    
+    showSavePresetDialog() {
+        // Show the custom modal
+        this.presetNameInput.value = '';
+        this.presetModal.style.display = 'flex';
+        this.presetNameInput.focus();
+    }
+    
+    handleSavePresetOk() {
+        const presetName = this.presetNameInput.value.trim();
+        
+        if (presetName) {
+            this.presetModal.style.display = 'none';
+            this.saveCurrentPreset(presetName);
+        } else {
+            alert('Please enter a preset name.');
+        }
+    }
+    
+    handleSavePresetCancel() {
+        this.presetModal.style.display = 'none';
+        this.presetNameInput.value = '';
+    }
+    
+    async saveCurrentPreset(presetName) {
+        if (!this.selectedFolder || this.destinationFolders.length === 0) {
+            alert('Please configure a source folder and at least one destination folder before saving.');
+            return;
+        }
+        
+        const presetData = {
+            selectedFolder: this.selectedFolder,
+            destinationFolders: [...this.destinationFolders]
+        };
+        
+        try {
+            const success = await window.electronAPI.savePreset(presetName, presetData);
+            if (success) {
+                alert(`Preset "${presetName}" saved successfully!`);
+                // Reload the preset list
+                await this.loadPresetsFromStorage();
+                // Select the newly saved preset
+                this.presetSelect.value = presetName;
+                this.onPresetSelectionChange();
+            } else {
+                alert('Error saving preset. Please try again.');
+            }
+        } catch (error) {
+            console.error('Error saving preset:', error);
+            alert('Error saving preset. Please try again.');
+        }
+    }
+    
+    async deleteSelectedPreset() {
+        const presetName = this.presetSelect.value;
+        if (!presetName) return;
+        
+        const confirmed = confirm(`Are you sure you want to delete the preset "${presetName}"?`);
+        if (confirmed) {
+            try {
+                const success = await window.electronAPI.deletePreset(presetName);
+                if (success) {
+                    alert(`Preset "${presetName}" deleted successfully!`);
+                    // Reload the preset list
+                    await this.loadPresetsFromStorage();
+                    this.onPresetSelectionChange();
+                } else {
+                    alert('Error deleting preset. Please try again.');
+                }
+            } catch (error) {
+                console.error('Error deleting preset:', error);
+                alert('Error deleting preset. Please try again.');
+            }
         }
     }
 }

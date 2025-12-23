@@ -163,6 +163,67 @@ ipcMain.handle('create-folder', async (event, folderPath) => {
   }
 });
 
+// Preset management
+const presetFile = path.join(app.getPath('userData'), 'photo-sorter-presets.json');
+
+ipcMain.handle('save-preset', async (event, presetName, presetData) => {
+  try {
+    let presets = {};
+    
+    // Try to load existing presets
+    try {
+      const data = await fs.readFile(presetFile, 'utf8');
+      presets = JSON.parse(data);
+    } catch (error) {
+      // File doesn't exist yet, start with empty object
+      console.log('Creating new presets file');
+    }
+    
+    // Add the new preset
+    presets[presetName] = {
+      ...presetData,
+      lastModified: new Date().toISOString()
+    };
+    
+    // Save back to file
+    await fs.writeFile(presetFile, JSON.stringify(presets, null, 2));
+    console.log(`Preset "${presetName}" saved successfully`);
+    return true;
+  } catch (error) {
+    console.error('Error saving preset:', error);
+    return false;
+  }
+});
+
+ipcMain.handle('load-presets', async (event) => {
+  try {
+    const data = await fs.readFile(presetFile, 'utf8');
+    const presets = JSON.parse(data);
+    return presets;
+  } catch (error) {
+    console.log('No presets file found or error reading presets');
+    return {};
+  }
+});
+
+ipcMain.handle('delete-preset', async (event, presetName) => {
+  try {
+    const data = await fs.readFile(presetFile, 'utf8');
+    const presets = JSON.parse(data);
+    
+    if (presets[presetName]) {
+      delete presets[presetName];
+      await fs.writeFile(presetFile, JSON.stringify(presets, null, 2));
+      console.log(`Preset "${presetName}" deleted successfully`);
+      return true;
+    }
+    return false;
+  } catch (error) {
+    console.error('Error deleting preset:', error);
+    return false;
+  }
+});
+
 ipcMain.handle('convert-heic-files', async (event, folderPath) => {
   try {
     const files = await fs.readdir(folderPath);
